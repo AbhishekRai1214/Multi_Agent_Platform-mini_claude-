@@ -1,4 +1,7 @@
+import sqlite3
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from mini_claude.exercises import exercise_names, load_exercise
 from mini_claude.retrieval import search_docs
@@ -11,6 +14,22 @@ class RetrievalTests(unittest.TestCase):
             with self.subTest(exercise=name):
                 exercise = load_exercise(name)
                 self.assertEqual(search_docs(exercise, exercise.task)[0]["path"], exercise.expected_document)
+
+    def test_local_index_persists_and_updates_changed_documents(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            docs_dir = root / "docs"
+            docs_dir.mkdir()
+            policy = docs_dir / "internal.md"
+            policy.write_text("saffron rules")
+            arguments = {"index_dir": root / "index", "docs_dir": docs_dir}
+            exercise = load_exercise("cart")
+            self.assertEqual(search_docs(exercise, "saffron", **arguments)[0]["path"], "internal/internal.md")
+            with sqlite3.connect(next(arguments["index_dir"].glob("*.sqlite3"))) as connection:
+                count = connection.execute("SELECT count(*) FROM passages").fetchone()[0]
+                self.assertGreater(count, 1)
+            policy.write_text("vanilla rules")
+            self.assertEqual(search_docs(exercise, "saffron", **arguments), [])
 
     def test_no_matches_returns_no_context(self):
         self.assertEqual(search_docs(load_exercise("cart"), "xylophone"), [])
@@ -27,9 +46,10 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("def cart_total", source.structuredContent["text"])
             docs = await session.call_tool("search_docs", {"query": "cart cents quantity"})
             top = docs.structuredContent["documents"][0]
-            self.assertEqual(top["path"], "docs/cart.md")
+            self.assertEqual(top["path"], "docs/cart-policy.pdf")
             self.assertGreater(top["score"], 0)
             self.assertEqual(top["passage"], 1)
             self.assertIn("price_cents", top["text"])
+            self.assertEqual(top["page"], 1)
             denied = await session.call_tool("read_file", {"path": "../pyproject.toml"})
             self.assertTrue(denied.isError)

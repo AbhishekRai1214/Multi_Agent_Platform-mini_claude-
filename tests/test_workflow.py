@@ -13,7 +13,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.accepted)
         self.assertEqual([attempt.test.passed for attempt in result.attempts], [False, True])
         self.assertEqual([attempt.verdict for attempt in result.attempts], ["revise", "approve"])
-        self.assertEqual(result.retrieved_paths[0], "docs/cart.md")
+        self.assertEqual(result.retrieved_paths[0], "docs/cart-policy.pdf")
         self.assertIn("read_file", result.tool_calls)
 
     async def test_failing_tests_prevent_acceptance_and_retry_count_is_bounded(self):

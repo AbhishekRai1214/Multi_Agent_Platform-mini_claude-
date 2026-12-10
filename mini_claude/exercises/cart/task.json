@@ -1,4 +1,4 @@
 {
   "task": "Fix cart_total so each item's price in cents is multiplied by its quantity. Empty carts should still return zero.",
-  "expected_document": "docs/cart.md"
+  "expected_document": "docs/cart-policy.pdf"
 }

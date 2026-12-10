@@ -3,16 +3,20 @@
 import sys
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 
 @asynccontextmanager
-async def exercise_tools(name: str):
+async def exercise_tools(name: str, docs_dir: Path | None = None):
+    args = ["-m", "mini_claude.mcp_server", name]
+    if docs_dir is not None:
+        args.extend(("--docs-dir", str(docs_dir)))
     server = StdioServerParameters(
         command=sys.executable,
-        args=["-m", "mini_claude.mcp_server", name],
+        args=args,
     )
     async with stdio_client(server) as (read, write):
         async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=10)) as session:

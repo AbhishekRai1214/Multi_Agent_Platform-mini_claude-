@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 from time import perf_counter
 
 from mcp import ClientSession
@@ -130,10 +131,10 @@ class Roles:
             return json.dumps({"error": "Invalid tool request. Check the tool description."})
         data = result.structuredContent or {}
         if name == "search_docs":
-            retrieved = {(doc["path"], doc["passage"]) for doc in self.run.retrieved_documents}
+            retrieved = {(doc["path"], doc["page"], doc["passage"]) for doc in self.run.retrieved_documents}
             self.run.retrieved_documents.extend(
                 doc for doc in data.get("documents", [])
-                if (doc["path"], doc["passage"]) not in retrieved
+                if (doc["path"], doc["page"], doc["passage"]) not in retrieved
             )
         return json.dumps(data)
 
@@ -145,12 +146,14 @@ def require_text(response: dict, field_name: str) -> str:
     return value
 
 
-async def run_workflow(exercise: Exercise, backend: Backend, *, strategy: str = "multi") -> Run:
+async def run_workflow(
+    exercise: Exercise, backend: Backend, *, strategy: str = "multi", docs_dir: Path | None = None,
+) -> Run:
     if strategy not in ("multi", "single"):
         raise ValueError(f"Unknown strategy: {strategy}")
     run = Run(exercise.name, strategy)
     started = perf_counter()
-    async with exercise_tools(exercise.name) as session:
+    async with exercise_tools(exercise.name, docs_dir) as session:
         roles = Roles(backend, session, run)
         await roles.discover_tools()
         try:

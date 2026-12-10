@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Learn agentic coding workflows with small Python exercises"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27,<1", "mcp>=1.15,<2"]
+dependencies = ["httpx>=0.27,<1", "mcp>=1.15,<2", "pypdf>=5,<8"]
 
 [tool.setuptools]
 packages = ["mini_claude"]
@@ -17,5 +17,6 @@ packages = ["mini_claude"]
 mini_claude = [
     "exercises/*/*.json",
     "exercises/*/docs/*.md",
+    "exercises/*/docs/*.pdf",
     "exercises/*/project/*.py",
 ]
