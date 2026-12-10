@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14241e">
+  <title>Multi-Agent Coding Assistant</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap masthead-content">
+      <div class="brand"><span class="mark" aria-hidden="true">&gt;_</span> Coding Assistant</div>
+      <span class="environment"><span aria-hidden="true"></span> Local workspace</span>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="intro">
+      <h1>Multi-Agent Coding Assistant</h1>
+      <p>Run a coding task and trace how the assistant finds context, revises a patch, and verifies the result.</p>
+    </div>
+    <div class="layout">
+      <aside class="setup panel">
+        <h2>Run settings</h2>
+        <form id="run-form">
+          <label for="exercise">Exercise</label>
+          <select id="exercise" name="exercise" required disabled></select>
+          <p class="task" id="task"></p>
+          <label for="strategy">Strategy</label>
+          <select id="strategy" name="strategy">
+            <option value="multi">Multi-agent</option>
+            <option value="single">Single-role baseline</option>
+          </select>
+          <div id="mode-control" hidden>
+            <label for="mode">Model mode</label>
+            <select id="mode" name="mode">
+              <option value="demo">Offline demo</option>
+              <option value="live">OpenAI</option>
+            </select>
+          </div>
+          <button id="run" type="submit" disabled>Run assistant <span aria-hidden="true">→</span></button>
+          <p class="mode-note" id="mode-note">Offline demo · scripted model replies</p>
+        </form>
+      </aside>
+      <section class="results" aria-label="Run results">
+        <div class="panel summary">
+          <h2>Run results</h2>
+          <div class="status" id="status" data-state="idle" role="status">Loading exercises</div>
+          <div class="metrics" id="metrics" hidden></div>
+        </div>
+        <div id="details" hidden>
+          <div class="panel detail" id="plan-panel" hidden>
+            <h2>Planner</h2>
+            <p id="plan"></p>
+          </div>
+          <div class="panel detail">
+            <h2>Retrieved sources</h2>
+            <div id="sources" class="stack"></div>
+          </div>
+          <div class="panel detail">
+            <h2>MCP tool calls</h2>
+            <ol id="tools" class="tool-list"></ol>
+          </div>
+          <div class="panel detail">
+            <h2>Verification</h2>
+            <div id="attempts" class="stack"></div>
+          </div>
+          <div class="panel detail" id="patch-panel" hidden>
+            <h2>Proposed patch</h2>
+            <pre class="terminal patch" id="patch" tabindex="0" aria-label="Unified diff"></pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
