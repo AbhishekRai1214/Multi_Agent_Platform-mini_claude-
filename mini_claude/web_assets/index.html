@@ -42,12 +42,21 @@
           <button id="run" type="submit" disabled>Run assistant <span aria-hidden="true">→</span></button>
           <p class="mode-note" id="mode-note">Offline demo · scripted model replies</p>
         </form>
+        <section class="saved" aria-labelledby="saved-title">
+          <h2 id="saved-title">Saved runs</h2>
+          <label for="trace-select">Run to replay</label>
+          <select id="trace-select" disabled>
+            <option value="">No saved runs yet</option>
+          </select>
+          <button id="replay" type="button" class="secondary" disabled>Replay run <span aria-hidden="true">↺</span></button>
+        </section>
       </aside>
       <section class="results" aria-label="Run results">
         <div class="panel summary">
           <h2>Run results</h2>
           <div class="status" id="status" data-state="idle" role="status">Loading exercises</div>
           <div class="metrics" id="metrics" hidden></div>
+          <p class="trace-meta" id="trace-meta" hidden></p>
         </div>
         <div id="details" hidden>
           <div class="panel detail" id="plan-panel" hidden>
@@ -66,6 +75,10 @@
             <h2>Verification</h2>
             <div id="attempts" class="stack"></div>
           </div>
+          <details class="panel detail" id="trace-panel" hidden>
+            <summary>Run timeline</summary>
+            <ol id="events" class="stack timeline"></ol>
+          </details>
           <div class="panel detail" id="patch-panel" hidden>
             <h2>Proposed patch</h2>
             <pre class="terminal patch" id="patch" tabindex="0" aria-label="Unified diff"></pre>

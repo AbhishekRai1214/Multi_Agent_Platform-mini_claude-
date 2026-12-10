@@ -153,12 +153,16 @@ def main() -> int:
     if args.command == "serve":
         import uvicorn
 
+        from .traces import DEFAULT_TRACE_DIR
         from .web import create_app
 
         if args.enable_live and args.host not in ("localhost", "127.0.0.1"):
             parser.error("The live web app uses a loopback address.")
         live_backend = make_backend(parser, True, args.model) if args.enable_live else None
-        app = create_app(live_backend=live_backend, docs_dir=args.docs_dir)
+        trace_dir = DEFAULT_TRACE_DIR
+        if args.host not in ("localhost", "127.0.0.1"):
+            trace_dir = trace_dir / "preview"
+        app = create_app(live_backend=live_backend, docs_dir=args.docs_dir, trace_dir=trace_dir)
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
 
@@ -180,7 +184,11 @@ def main() -> int:
     exercise = load_exercise(args.exercise)
     print(f"[Task] {exercise.task}")
     run = asyncio.run(run_workflow(exercise, backend, strategy=args.strategy, docs_dir=args.docs_dir))
+    from .traces import save_trace
+
     print_run(run)
+    trace = save_trace(run)
+    print(f'[Trace] {trace["id"]}')
     return 0 if run.accepted else 1
 
 

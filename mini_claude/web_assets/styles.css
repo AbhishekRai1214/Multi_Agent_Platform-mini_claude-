@@ -66,3 +66,11 @@ button:disabled { opacity: .65; cursor: wait; }
   .setup { position: static; }
   .status { text-align: start; }
 }
+.saved { border-top: 1px solid var(--line); margin-top: 1.2rem; padding-top: 1rem; }
+.saved label { display: block; margin-top: .85rem; margin-bottom: .4rem; font-size: .85rem; font-weight: 700; }
+button.secondary { background: #edf4ee; color: #225f45; border: 1px solid #c8dbcd; margin-top: .65rem; }
+button.secondary:hover:not(:disabled) { background: #deeee2; }
+.trace-meta { width: 100%; color: var(--muted); font-size: .81rem; overflow-wrap: anywhere; }
+.timeline { margin: .8rem 0 0; padding-left: 1.4rem; font-size: .88rem; }
+#trace-panel > summary, .timeline summary { cursor: pointer; font-weight: 650; }
+.attempt details { margin-top: .6rem; }

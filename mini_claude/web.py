@@ -14,13 +14,17 @@ from starlette.staticfiles import StaticFiles
 
 from .exercises import exercise_names, load_exercise
 from .model import OpenAIBackend, ScriptedBackend
+from .traces import DEFAULT_TRACE_DIR, load_trace, recent_traces, save_trace
 from .workflow import run_workflow
 
 ASSETS = Path(__file__).with_name("web_assets")
 PAYLOAD_LIMIT = 2048
 
 
-def create_app(*, live_backend: OpenAIBackend | None = None, docs_dir: Path | None = None) -> Starlette:
+def create_app(
+    *, live_backend: OpenAIBackend | None = None, docs_dir: Path | None = None,
+    trace_dir: Path = DEFAULT_TRACE_DIR,
+) -> Starlette:
     exercises = {name: load_exercise(name) for name in exercise_names()}
     run_slots = asyncio.Semaphore(2)
 
@@ -64,12 +68,25 @@ def create_app(*, live_backend: OpenAIBackend | None = None, docs_dir: Path | No
                 result = await run_workflow(exercises[exercise], backend, strategy=strategy, docs_dir=docs_dir)
         except TimeoutError:
             return JSONResponse({"error": "The workflow timed out."}, status_code=504)
-        return JSONResponse(asdict(result))
+        trace = await asyncio.to_thread(save_trace, result, directory=trace_dir)
+        return JSONResponse({**asdict(result), "trace_id": trace["id"]})
+
+    async def list_traces(request: Request):
+        return JSONResponse(await asyncio.to_thread(recent_traces, trace_dir))
+
+    async def get_trace(request: Request):
+        try:
+            trace = await asyncio.to_thread(load_trace, request.path_params["trace_id"], trace_dir)
+        except (OSError, ValueError):
+            return JSONResponse({"error": "Run trace not found."}, status_code=404)
+        return JSONResponse(trace)
 
     app = Starlette(routes=[
         Route("/", index),
         Route("/api/config", configuration),
         Route("/api/run", run, methods=["POST"]),
+        Route("/api/traces", list_traces),
+        Route("/api/traces/{trace_id}", get_trace),
         Mount("/assets", StaticFiles(directory=ASSETS), name="assets"),
     ])
     if live_backend is not None:
