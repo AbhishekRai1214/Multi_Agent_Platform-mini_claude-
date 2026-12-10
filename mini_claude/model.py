@@ -44,12 +44,18 @@ class OpenAIBackend:
                 )
                 response.raise_for_status()
             data = response.json()
-            return Turn(data["choices"][0]["message"], data.get("usage") or {})
+            choice = data["choices"][0]
+            if choice.get("finish_reason") not in ("stop", "tool_calls"):
+                raise ModelError("OpenAI did not complete the response.")
+            message = choice["message"]
+            if not isinstance(message, dict) or message.get("role") != "assistant":
+                raise ModelError("OpenAI returned an invalid assistant message.")
+            return Turn(message, data.get("usage") or {})
         except httpx.HTTPStatusError as exc:
             raise ModelError(f"OpenAI returned HTTP {exc.response.status_code}.") from exc
         except httpx.RequestError as exc:
             raise ModelError(f"OpenAI connection failed ({type(exc).__name__}).") from exc
-        except (KeyError, ValueError, IndexError) as exc:
+        except (AttributeError, IndexError, KeyError, TypeError, ValueError) as exc:
             raise ModelError("OpenAI returned an unexpected response.") from exc
 
 
