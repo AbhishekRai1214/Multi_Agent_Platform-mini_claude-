@@ -18,6 +18,18 @@ async def exercise_tools(
         args.extend(("--docs-dir", str(docs_dir)))
     if verification is not None:
         args.extend(("--verification", verification))
+    async with open_tools(args) as session:
+        yield session
+
+
+@asynccontextmanager
+async def repository_tools(root: Path, commit: str):
+    async with open_tools(["-m", "mini_claude.repository_mcp", str(root), commit]) as session:
+        yield session
+
+
+@asynccontextmanager
+async def open_tools(args: list[str]):
     server = StdioServerParameters(
         command=sys.executable,
         args=args,
