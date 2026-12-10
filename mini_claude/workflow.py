@@ -8,6 +8,7 @@ from mcp import ClientSession
 
 from .exercises import Exercise
 from .model import Backend, ModelError, ScriptedBackend
+from .retrieval import Passage
 from .runner import TestResult, run_candidate
 from .tools import exercise_tools
 
@@ -49,13 +50,17 @@ class Run:
     plan: str = ""
     attempts: list[Attempt] = field(default_factory=list)
     tool_calls: list[str] = field(default_factory=list)
-    retrieved_paths: list[str] = field(default_factory=list)
+    retrieved_documents: list[Passage] = field(default_factory=list)
     model_calls: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     elapsed_seconds: float = 0
     accepted: bool = False
     error: str = ""
+
+    @property
+    def retrieved_paths(self) -> list[str]:
+        return list(dict.fromkeys(passage["path"] for passage in self.retrieved_documents))
 
 
 class Roles:
@@ -125,10 +130,11 @@ class Roles:
             return json.dumps({"error": "Invalid tool request. Check the tool description."})
         data = result.structuredContent or {}
         if name == "search_docs":
-            for document in data.get("documents", []):
-                path = document["path"]
-                if path not in self.run.retrieved_paths:
-                    self.run.retrieved_paths.append(path)
+            retrieved = {(doc["path"], doc["passage"]) for doc in self.run.retrieved_documents}
+            self.run.retrieved_documents.extend(
+                doc for doc in data.get("documents", [])
+                if (doc["path"], doc["passage"]) not in retrieved
+            )
         return json.dumps(data)
 
 
@@ -164,13 +170,17 @@ async def complete_run(exercise: Exercise, roles: Roles, run: Run, *, use_docker
     for number in range(1, MAX_ATTEMPTS + 1):
         proposal = await roles.ask(
             "implementer" if run.strategy == "multi" else "single",
-            {**context, "plan": run.plan, "attempt": number, **previous_attempt},
+            {
+                **context, "plan": run.plan, "attempt": number,
+                "retrieved_passages": run.retrieved_documents, **previous_attempt,
+            },
         )
         candidate = require_text(proposal, "source")
         result = await run_candidate(exercise, candidate, use_docker=use_docker)
         review_context = {
             **context, "plan": run.plan, "diff": result.diff,
             "tests_passed": result.passed, "test_output": result.output,
+            "retrieved_passages": run.retrieved_documents,
         }
 
         verdict, feedback = ("approve" if result.passed else "revise"), result.output

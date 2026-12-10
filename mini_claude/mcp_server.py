@@ -29,7 +29,7 @@ def make_server(exercise: Exercise) -> FastMCP:
         return {"path": path, "text": files[path].read_text(encoding="utf-8")}
 
     @server.tool()
-    def search_docs(query: str) -> dict[str, list[dict[str, str]]]:
+    def search_docs(query: str) -> dict[str, list[dict[str, str | int | float]]]:
         """Retrieve up to two relevant documentation passages with source paths."""
         return {"documents": rank_documents(exercise, query)}
 

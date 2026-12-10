@@ -26,6 +26,10 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             source = await session.call_tool("read_file", {"path": "project/solution.py"})
             self.assertIn("def cart_total", source.structuredContent["text"])
             docs = await session.call_tool("search_docs", {"query": "cart cents quantity"})
-            self.assertEqual(docs.structuredContent["documents"][0]["path"], "docs/cart.md")
+            top = docs.structuredContent["documents"][0]
+            self.assertEqual(top["path"], "docs/cart.md")
+            self.assertGreater(top["score"], 0)
+            self.assertEqual(top["passage"], 1)
+            self.assertIn("price_cents", top["text"])
             denied = await session.call_tool("read_file", {"path": "../pyproject.toml"})
             self.assertTrue(denied.isError)
