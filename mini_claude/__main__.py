@@ -131,6 +131,7 @@ def main() -> int:
     bench.add_argument("--model", default=DEFAULT_MODEL)
     bench.add_argument("--case", action="append", choices=case_ids(), default=[])
     bench.add_argument("--output", type=Path)
+    bench.add_argument("--trace-dir", type=Path, help="Save the benchmark runs for replay")
     bench.add_argument("--budget", type=int, default=6000, help="Completion token limit per live run")
     bench.add_argument("--prices", type=float, nargs=2, metavar=("INPUT", "OUTPUT"), help="USD per million tokens")
     publish = commands.add_parser("publish", help="Publish an approved issue trace as a draft PR")
@@ -154,7 +155,10 @@ def main() -> int:
         if args.budget < 1 or args.prices and not all(math.isfinite(rate) and rate >= 0 for rate in args.prices):
             parser.error("Use a positive token budget and finite, nonnegative prices.")
         backend = make_backend(parser, True, args.model) if args.live else None
-        report = asyncio.run(benchmark(backend, selected_cases=tuple(args.case), budget=args.budget, prices=args.prices))
+        report = asyncio.run(benchmark(
+            backend, selected_cases=tuple(args.case), budget=args.budget, prices=args.prices,
+            trace_dir=args.trace_dir,
+        ))
         output = json.dumps(report, indent=2) + "\n"
         if args.output:
             args.output.write_text(output, encoding="utf-8")

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from .issue_runner import DEFAULT_BUDGET, STRATEGIES, run_issue, verify_snapshot
 from .model import OpenAIBackend, ScriptedBackend, Turn
 from .repository import snapshot_sources
+from .traces import save_trace
 
 CASES = Path(__file__).with_name("benchmark_cases.json")
 
@@ -86,6 +87,7 @@ class BenchmarkScript:
 async def benchmark(
     model: OpenAIBackend | None, *, selected_cases: tuple[str, ...] = (),
     budget: int = DEFAULT_BUDGET, prices: tuple[float, float] | None = None,
+    trace_dir: Path | None = None,
 ) -> dict:
     runs = []
     for project, cases in catalog().items():
@@ -102,6 +104,14 @@ async def benchmark(
                     backend = model or BenchmarkScript(case, module, source)
                     run, changes = await run_issue(root, digest, case["task"], name, backend, strategy=strategy, budget=budget)
                     private = await verify_snapshot(files, changes, hidden_tests=hidden) if changes else None
+                    record = None
+                    if trace_dir is not None:
+                        if private is not None:
+                            run.events.append({"type": "held_out", "passed": private.passed, "output": private.output})
+                        record = save_trace(run, directory=trace_dir, subject={
+                            "kind": "benchmark", "case": name, "fixture_sha256": digest,
+                            "hidden_passed": private.passed if private is not None else None,
+                        })
                     public = run.attempts[-1].test if run.attempts else None
                     cost = None
                     if model is not None and prices is not None:
@@ -119,7 +129,7 @@ async def benchmark(
                         "attempts": len(run.attempts), "input_tokens": run.prompt_tokens,
                         "output_tokens": run.completion_tokens, "model_calls": run.model_calls,
                         "agent_seconds": round(run.elapsed_seconds, 3), "estimated_cost_usd": cost,
-                        "error": run.error,
+                        "error": run.error, "trace_id": record["id"] if record else None,
                     })
     summary = {}
     for strategy in STRATEGIES:

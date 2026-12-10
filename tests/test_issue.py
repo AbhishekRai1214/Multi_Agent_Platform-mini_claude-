@@ -54,6 +54,24 @@ class IssueTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             publish_approved({"subject": {}, "run": {"accepted": False}, "id": "0" * 32})
 
+    def test_publish_rejects_a_moved_base_before_any_write(self):
+        trace = {
+            "id": "a" * 32,
+            "subject": {
+                "kind": "github_issue", "base_commit": "b" * 40, "branch": "main",
+                "url": "https://github.com/owner/repo/issues/14", "title": "Adjust total", "body": "",
+            },
+            "run": {"accepted": True, "attempts": [{"test": {"passed": True}}]},
+        }
+        with patch("mini_claude.github_issue.command") as shell, patch(
+            "mini_claude.github_issue.checkout", return_value="c" * 40,
+        ):
+            shell.return_value.stdout = "[]"
+            with self.assertRaisesRegex(ValueError, "base branch has moved"):
+                publish_approved(trace)
+        self.assertEqual(shell.call_count, 1)
+        self.assertEqual(shell.call_args.args[0][:3], ["gh", "pr", "list"])
+
     def test_agent_cannot_replace_tests_or_write_unlisted_files(self):
         files = [SourceFile("solution.py", "x = 1\n"), SourceFile("tests/test.py", "")]
         for path in ("tests/test.py", "../outside.py", "new.py"):

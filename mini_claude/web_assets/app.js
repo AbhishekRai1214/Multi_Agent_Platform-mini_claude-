@@ -40,6 +40,8 @@ function showResult(result, trace = null) {
   const parts = [];
   if (trace) parts.push("Replay from saved evidence");
   if (commit) parts.push(`Base ${commit.slice(0, 12)}`);
+  const heldOut = trace?.subject.hidden_passed;
+  if (typeof heldOut === "boolean") parts.push(heldOut ? "Held-out tests passed" : "Held-out tests failed");
   if (result.prompt_tokens || result.completion_tokens) {
     parts.push(`${result.prompt_tokens} input / ${result.completion_tokens} output tokens`);
   }
@@ -53,8 +55,19 @@ function showResult(result, trace = null) {
     const card = node("article", undefined, "source");
     const location = source.page ? `Page ${source.page} · ` :
       source.start_line ? `Lines ${source.start_line}–${source.end_line} · ` : "";
+    const heading = node("h3", source.path);
+    const repository = trace?.subject.repository;
+    if (repository && /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repository) &&
+        /^[a-f0-9]{40}$/.test(source.commit) && source.start_line) {
+      const link = node("a", source.path);
+      const path = source.path.split("/").map(encodeURIComponent).join("/");
+      link.href = `https://github.com/${repository}/blob/${source.commit}/${path}#L${source.start_line}-L${source.end_line}`;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      heading.replaceChildren(link);
+    }
     card.append(
-      node("h3", source.path),
+      heading,
       node("small", `${location}Passage ${source.passage} · Similarity ${source.score.toFixed(2)}`),
       node("p", source.text),
     );
@@ -93,7 +106,8 @@ function showResult(result, trace = null) {
     const item = node("li");
     const step = node("details");
     const label = event.type === "mcp" ? `MCP · ${event.tool}` :
-      event.type === "model" ? `Model · ${event.role}` : `Verification · attempt ${event.attempt}`;
+      event.type === "model" ? `Model · ${event.role}` :
+      event.type === "held_out" ? "Held-out tests" : `Verification · attempt ${event.attempt}`;
     step.append(node("summary", label), node("pre", JSON.stringify(event, null, 2), "terminal"));
     item.append(step);
     return item;

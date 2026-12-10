@@ -101,10 +101,11 @@ python -m mini_claude publish TRACE_ID --approve
 
 ```bash
 python -m mini_claude benchmark --output benchmark.json
+python -m mini_claude benchmark --case commerce/shipping --trace-dir .mini-claude/runs
 python -m mini_claude benchmark --live --case commerce/shipping --budget 6000
 ```
 
-The benchmark uses Docker and 12 authored issues across two bundled Python fixture repositories. It pairs each case with a single role, a planner plus implementer, and a workflow with a reviewer. Each case has visible tests, regression checks, and a held-out suite run after the agent finishes. The scripted mode verifies the harness. For example, the scripted shipping patch passes the visible test and fails the held-out threshold test.
+The benchmark uses Docker and 12 authored issues across two bundled Python fixture repositories. It pairs each case with a single role, a planner plus implementer, and a workflow with a reviewer. Each case has visible tests, regression checks, and a held-out suite run after the agent finishes. The scripted mode verifies the harness. For example, the scripted shipping patch passes the visible test and fails the held-out threshold test. Save that run with `--trace-dir` and replay it in the local UI to inspect both results.
 
 Live runs use the same model, completion-token ceiling, and attempt limit for each strategy. The report includes visible and held-out pass counts, detected regressions, retrieval hits, token usage, and elapsed time. Pass `--prices INPUT OUTPUT` with the model’s rates in USD per million tokens to estimate cost. Fixture scores describe this task set. An external repository benchmark would provide evidence about broader behavior.
 
