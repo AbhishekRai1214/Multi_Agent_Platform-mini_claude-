@@ -1,13 +1,14 @@
 import json
 import unittest
+from subprocess import CompletedProcess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, patch
 
 import httpx
 
-from mini_claude.github_issue import fetch_issue, issue_identity, publish_approved
-from mini_claude.issue_runner import run_issue, validate_changes
+from mini_claude.github_issue import command, fetch_issue, issue_identity, publish_approved
+from mini_claude.issue_runner import make_diff, run_issue, validate_changes
 from mini_claude.model import Turn
 from mini_claude.repository import SourceFile
 from mini_claude.runner import TestResult
@@ -71,6 +72,66 @@ class IssueTests(unittest.IsolatedAsyncioTestCase):
                 publish_approved(trace)
         self.assertEqual(shell.call_count, 1)
         self.assertEqual(shell.call_args.args[0][:3], ["gh", "pr", "list"])
+
+    def test_publish_resumes_after_a_branch_push(self):
+        with TemporaryDirectory() as directory:
+            origin = Path(directory)
+            old, new = "total = 1\n", "total = 2\n"
+            command(["git", "init", "-b", "main"], origin)
+            self.configure_git(origin)
+            (origin / "solution.py").write_text(old)
+            command(["git", "add", "solution.py"], origin)
+            command(["git", "commit", "-m", "Initialize fixture"], origin)
+            base = command(["git", "rev-parse", "HEAD"], origin).stdout.strip()
+            trace = {
+                "id": "a" * 32,
+                "subject": {
+                    "kind": "github_issue", "base_commit": base, "branch": "main",
+                    "url": "https://github.com/owner/repo/issues/14", "title": "Adjust total", "body": "",
+                    "changes": {"solution.py": new},
+                },
+                "run": {"accepted": True, "attempts": [{"test": {
+                    "passed": True,
+                    "diff": make_diff([SourceFile("solution.py", old)], {"solution.py": new}),
+                }}]},
+            }
+
+            def local_checkout(issue, root):
+                command(["git", "init"], root)
+                self.configure_git(root)
+                command(["git", "remote", "add", "origin", str(origin)], root)
+                command(["git", "fetch", "--depth=1", "origin", "main"], root)
+                command(["git", "checkout", "--detach", "FETCH_HEAD"], root)
+                return base
+
+            create_attempts = 0
+            pushes = 0
+
+            def fake_github(args, root, **kwargs):
+                nonlocal create_attempts, pushes
+                if args[:3] == ["gh", "pr", "list"]:
+                    return CompletedProcess(args, 0, "[]", "")
+                if args[:3] == ["gh", "pr", "create"]:
+                    create_attempts += 1
+                    if create_attempts == 1:
+                        raise ValueError("Temporary GitHub error")
+                    return CompletedProcess(args, 0, "https://github.com/owner/repo/pull/15", "")
+                if args[:2] == ["git", "push"]:
+                    pushes += 1
+                return command(args, root, **kwargs)
+
+            with patch("mini_claude.github_issue.checkout", local_checkout), patch(
+                "mini_claude.github_issue.command", fake_github,
+            ):
+                with self.assertRaisesRegex(ValueError, "Temporary GitHub error"):
+                    publish_approved(trace)
+                self.assertTrue(publish_approved(trace).endswith("/pull/15"))
+            self.assertEqual(pushes, 1)
+
+    @staticmethod
+    def configure_git(root):
+        command(["git", "config", "user.name", "Fixture"], root)
+        command(["git", "config", "user.email", "fixture@example.test"], root)
 
     def test_agent_cannot_replace_tests_or_write_unlisted_files(self):
         files = [SourceFile("solution.py", "x = 1\n"), SourceFile("tests/test.py", "")]

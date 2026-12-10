@@ -130,7 +130,7 @@ def publish_approved(trace: dict) -> str:
                 "origin", f"HEAD:refs/heads/{branch}",
             ], root)
         elif previous.returncode == 0:
-            command(["git", "fetch", "--no-tags", "--depth=1", "origin", f"refs/heads/{branch}"], root)
+            command(["git", "fetch", "--no-tags", "--depth=2", "origin", f"refs/heads/{branch}"], root)
             prior_tree = command(["git", "rev-parse", "FETCH_HEAD^{tree}"], root).stdout.strip()
             parent = command(["git", "show", "-s", "--format=%P", "FETCH_HEAD"], root).stdout.strip()
             if prior_tree != tree or parent != base:
