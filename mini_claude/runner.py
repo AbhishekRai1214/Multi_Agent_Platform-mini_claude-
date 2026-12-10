@@ -86,8 +86,9 @@ async def run_in_docker(
     # The container reads the staged copy as an unprivileged user.
     if os.name == "posix":
         project.chmod(0o755)
-        for path in project.glob("*.py"):
-            path.chmod(0o644)
+        for path in project.rglob("*"):
+            if not path.is_symlink():
+                path.chmod(0o755 if path.is_dir() else 0o644)
     return await run_tests(command, project, diff, container_name=name)
 
 
