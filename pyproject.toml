@@ -22,6 +22,7 @@ packages = ["mini_claude"]
 [tool.setuptools.package-data]
 mini_claude = [
     "web_assets/*",
+    "benchmark_cases.json",
     "exercises/*/*.json",
     "exercises/*/docs/*.md",
     "exercises/*/docs/*.pdf",

@@ -1,0 +1,379 @@
+{
+  "commerce": [
+    {
+      "name": "cart",
+      "function": "cart_total",
+      "task": "Fix cart_total to multiply each unit price by its quantity. Input is a list of [price, quantity] pairs. An empty cart totals zero.",
+      "old": "def cart_total(items):\n    return sum(price for price, quantity in items)",
+      "fixed": "def cart_total(items):\n    return sum(price * quantity for price, quantity in items)",
+      "public": [
+        [
+          [
+            [
+              125,
+              2
+            ],
+            [
+              90,
+              3
+            ]
+          ]
+        ],
+        520
+      ],
+      "hidden": [
+        [
+          [
+            [
+              [
+                200,
+                0
+              ],
+              [
+                40,
+                2
+              ]
+            ]
+          ],
+          80
+        ],
+        [
+          [
+            []
+          ],
+          0
+        ]
+      ]
+    },
+    {
+      "name": "quantity",
+      "function": "clamp_quantity",
+      "task": "Clamp the requested quantity between zero and available stock, inclusive. Available stock is nonnegative.",
+      "old": "def clamp_quantity(requested, stock):\n    return min(requested, stock)",
+      "fixed": "def clamp_quantity(requested, stock):\n    return max(0, min(requested, stock))",
+      "public": [
+        [
+          -4,
+          7
+        ],
+        0
+      ],
+      "hidden": [
+        [
+          [
+            8,
+            5
+          ],
+          5
+        ],
+        [
+          [
+            2,
+            3
+          ],
+          2
+        ]
+      ]
+    },
+    {
+      "name": "discount",
+      "function": "discounted_price",
+      "task": "Subtract the integer discount, rounding the discount down to the nearest cent before subtracting it.",
+      "old": "def discounted_price(price, percent):\n    return price * (100 - percent) // 100",
+      "fixed": "def discounted_price(price, percent):\n    return price - price * percent // 100",
+      "public": [
+        [
+          101,
+          10
+        ],
+        91
+      ],
+      "hidden": [
+        [
+          [
+            25,
+            25
+          ],
+          19
+        ],
+        [
+          [
+            999,
+            0
+          ],
+          999
+        ]
+      ]
+    },
+    {
+      "name": "shipping",
+      "function": "shipping_fee",
+      "task": "Shipping is free when subtotal reaches or exceeds the threshold. Charge 499 cents below the threshold.",
+      "old": "def shipping_fee(subtotal, threshold):\n    return 499",
+      "fixed": "def shipping_fee(subtotal, threshold):\n    return 0 if subtotal >= threshold else 499",
+      "public": [
+        [
+          1100,
+          1000
+        ],
+        0
+      ],
+      "hidden": [
+        [
+          [
+            1000,
+            1000
+          ],
+          0
+        ],
+        [
+          [
+            999,
+            1000
+          ],
+          499
+        ]
+      ],
+      "weak": "def shipping_fee(subtotal, threshold):\n    return 0 if subtotal > threshold else 499"
+    },
+    {
+      "name": "stock",
+      "function": "available_stock",
+      "task": "Return on-hand stock minus reservations, floored at zero.",
+      "old": "def available_stock(on_hand, reserved):\n    return on_hand - reserved",
+      "fixed": "def available_stock(on_hand, reserved):\n    return max(0, on_hand - reserved)",
+      "public": [
+        [
+          2,
+          5
+        ],
+        0
+      ],
+      "hidden": [
+        [
+          [
+            50,
+            3
+          ],
+          47
+        ],
+        [
+          [
+            0,
+            4
+          ],
+          0
+        ]
+      ]
+    },
+    {
+      "name": "split",
+      "function": "split_cents",
+      "task": "Split cents among a positive number of recipients. Give one extra cent to each of the first recipients until the remainder is exhausted.",
+      "old": "def split_cents(total, recipients):\n    return [total // recipients] * recipients",
+      "fixed": "def split_cents(total, recipients):\n    base, remainder = divmod(total, recipients)\n    return [base + (index < remainder) for index in range(recipients)]",
+      "public": [
+        [
+          10,
+          3
+        ],
+        [
+          4,
+          3,
+          3
+        ]
+      ],
+      "hidden": [
+        [
+          [
+            2,
+            4
+          ],
+          [
+            1,
+            1,
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            20,
+            2
+          ],
+          [
+            10,
+            10
+          ]
+        ]
+      ]
+    }
+  ],
+  "textkit": [
+    {
+      "name": "labels",
+      "function": "normalize_label",
+      "task": "Lowercase the label, trim edge whitespace, and collapse internal whitespace to a single space.",
+      "old": "def normalize_label(label):\n    return label.strip().lower()",
+      "fixed": "def normalize_label(label):\n    return \" \".join(label.split()).lower()",
+      "public": [
+        [
+          "Green   Tea"
+        ],
+        "green tea"
+      ],
+      "hidden": [
+        [
+          [
+            " A\tB\nC "
+          ],
+          "a b c"
+        ],
+        [
+          [
+            "  "
+          ],
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "slug",
+      "function": "slugify",
+      "task": "Replace each run of characters outside ASCII letters and digits with one hyphen. Trim edge hyphens and lowercase.",
+      "old": "def slugify(text):\n    return text.lower().replace(\" \", \"-\")",
+      "fixed": "def slugify(text):\n    return re.sub(r\"[^a-z0-9]+\", \"-\", text.lower()).strip(\"-\")",
+      "public": [
+        [
+          " Hello,  World! "
+        ],
+        "hello-world"
+      ],
+      "hidden": [
+        [
+          [
+            "one___two"
+          ],
+          "one-two"
+        ],
+        [
+          [
+            "***"
+          ],
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "initials",
+      "function": "initials",
+      "task": "Return the uppercase first character of each whitespace-separated name component, joined without spaces.",
+      "old": "def initials(name):\n    return name[:1].upper()",
+      "fixed": "def initials(name):\n    return \"\".join(part[0].upper() for part in name.split())",
+      "public": [
+        [
+          "Ada Lovelace"
+        ],
+        "AL"
+      ],
+      "hidden": [
+        [
+          [
+            "  grace\tbrewster hopper"
+          ],
+          "GBH"
+        ],
+        [
+          [
+            ""
+          ],
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "mask",
+      "function": "mask_email",
+      "task": "For a valid email with a nonempty local part, retain the first character, add exactly three asterisks, and preserve the domain.",
+      "old": "def mask_email(email):\n    return \"***@\" + email.split(\"@\", 1)[1]",
+      "fixed": "def mask_email(email):\n    local, domain = email.split(\"@\", 1)\n    return local[0] + \"***@\" + domain",
+      "public": [
+        [
+          "alice@example.com"
+        ],
+        "a***@example.com"
+      ],
+      "hidden": [
+        [
+          [
+            "x@demo.test"
+          ],
+          "x***@demo.test"
+        ],
+        [
+          [
+            "Bob@example.com"
+          ],
+          "B***@example.com"
+        ]
+      ]
+    },
+    {
+      "name": "words",
+      "function": "count_words",
+      "task": "Count runs of ASCII letters or digits. Punctuation and non-ASCII characters separate words.",
+      "old": "def count_words(text):\n    return len(text.split())",
+      "fixed": "def count_words(text):\n    return len(re.findall(r\"[A-Za-z0-9]+\", text))",
+      "public": [
+        [
+          "one,two;3"
+        ],
+        3
+      ],
+      "hidden": [
+        [
+          [
+            "---"
+          ],
+          0
+        ],
+        [
+          [
+            "A1 B2 / C3"
+          ],
+          3
+        ]
+      ]
+    },
+    {
+      "name": "truncate",
+      "function": "truncate",
+      "task": "When text exceeds a nonnegative limit, include an ellipsis of three dots within the limit. For limits under three use that many dots. Return text unchanged if it fits.",
+      "old": "def truncate(text, limit):\n    return text if len(text) <= limit else text[:limit] + \"...\"",
+      "fixed": "def truncate(text, limit):\n    if len(text) <= limit:\n        return text\n    return \".\" * limit if limit < 3 else text[:limit - 3] + \"...\"",
+      "public": [
+        [
+          "abcdefgh",
+          5
+        ],
+        "ab..."
+      ],
+      "hidden": [
+        [
+          [
+            "abcdef",
+            2
+          ],
+          ".."
+        ],
+        [
+          [
+            "abc",
+            3
+          ],
+          "abc"
+        ]
+      ]
+    }
+  ]
+}

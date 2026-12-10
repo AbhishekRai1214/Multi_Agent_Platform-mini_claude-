@@ -124,6 +124,15 @@ def main() -> int:
     issue.add_argument("--inspect", action="store_true", help="Read the issue and search its pinned checkout")
     issue.add_argument("--strategy", choices=("single", "plan", "multi"), default="multi")
     issue.add_argument("--model", default=DEFAULT_MODEL)
+    from .benchmark import case_ids
+
+    bench = commands.add_parser("benchmark", help="Compare strategies on paired repository tasks")
+    bench.add_argument("--live", action="store_true")
+    bench.add_argument("--model", default=DEFAULT_MODEL)
+    bench.add_argument("--case", action="append", choices=case_ids(), default=[])
+    bench.add_argument("--output", type=Path)
+    bench.add_argument("--budget", type=int, default=6000, help="Completion token limit per live run")
+    bench.add_argument("--prices", type=float, nargs=2, metavar=("INPUT", "OUTPUT"), help="USD per million tokens")
     publish = commands.add_parser("publish", help="Publish an approved issue trace as a draft PR")
     publish.add_argument("trace_id")
     publish.add_argument("--approve", action="store_true", help="Approve pushing the patch and opening a draft PR")
@@ -137,6 +146,24 @@ def main() -> int:
             return asyncio.run(issue_command(args, parser))
         except (ValueError, OSError) as exc:
             parser.error(terminal_text(str(exc)))
+    if args.command == "benchmark":
+        import math
+
+        from .benchmark import benchmark
+
+        if args.budget < 1 or args.prices and not all(math.isfinite(rate) and rate >= 0 for rate in args.prices):
+            parser.error("Use a positive token budget and finite, nonnegative prices.")
+        backend = make_backend(parser, True, args.model) if args.live else None
+        report = asyncio.run(benchmark(backend, selected_cases=tuple(args.case), budget=args.budget, prices=args.prices))
+        output = json.dumps(report, indent=2) + "\n"
+        if args.output:
+            args.output.write_text(output, encoding="utf-8")
+            print(f"Wrote {args.output}")
+            for strategy, scores in report["summary"].items():
+                print(f"{strategy}: {scores['hidden_passed']}/{scores['runs']} passed held-out tests")
+        else:
+            print(output, end="")
+        return int(any(run["error"] for run in report["runs"]))
     if args.command == "publish":
         from .github_issue import publish_approved
         from .traces import load_trace

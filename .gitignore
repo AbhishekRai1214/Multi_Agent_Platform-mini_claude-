@@ -8,3 +8,4 @@ dist/
 evaluation.json
 
 .mini-claude/
+benchmark.json

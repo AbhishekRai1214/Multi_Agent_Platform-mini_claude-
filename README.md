@@ -79,6 +79,35 @@ python -m unittest discover -s tests -v
 
 Each evaluation runs all three exercises with both strategies. The JSON report includes acceptance, final test status, retrieved documents, attempts, backend calls, token usage, and elapsed time. Add `--live` to evaluate with the model and Docker. Scripted scores verify that the evaluation and workflows work end to end. Live scores measure behavior on this small task set.
 
+## GitHub issue workflow
+
+Use `--inspect` to read a public issue, fetch the target repository’s default branch, and retrieve relevant source citations at the checked-out commit. This path requires Git and GitHub access.
+
+```bash
+python -m mini_claude issue https://github.com/OWNER/REPO/issues/123 --inspect
+```
+
+With Docker and `OPENAI_API_KEY` configured, remove `--inspect` to prepare a patch. The runner supports Python projects that can execute `python -m unittest discover -s tests` with the standard library and the checkout’s text files. The model can propose replacements for up to four existing production Python files. Tests run from a separate staged snapshot with container networking disabled. Repository test files stay read-only to the model.
+
+Search combines exact Python symbol matches with sparse vector similarity across code, tests, and docs. Each passage carries a checkout commit and a file and line range. The run saves its patch, cited passages, tool calls, test results, and token usage under `.mini-claude/runs/`. Open **Saved runs** in the local web app to replay them without invoking a model.
+
+To publish, review an accepted trace and explicitly approve creation of a branch and draft PR. Git and the authenticated GitHub CLI need write access to the target repository. If the base branch has moved, run the issue again before publishing.
+
+```bash
+python -m mini_claude publish TRACE_ID --approve
+```
+
+## Strategy benchmark
+
+```bash
+python -m mini_claude benchmark --output benchmark.json
+python -m mini_claude benchmark --live --case commerce/shipping --budget 6000
+```
+
+The benchmark uses Docker and 12 authored issues across two bundled Python fixture repositories. It pairs each case with a single role, a planner plus implementer, and a workflow with a reviewer. Each case has visible tests, regression checks, and a held-out suite run after the agent finishes. The scripted mode verifies the harness. For example, the scripted shipping patch passes the visible test and fails the held-out threshold test.
+
+Live runs use the same model, completion-token ceiling, and attempt limit for each strategy. The report includes visible and held-out pass counts, detected regressions, retrieval hits, token usage, and elapsed time. Pass `--prices INPUT OUTPUT` with the model’s rates in USD per million tokens to estimate cost. Fixture scores describe this task set. An external repository benchmark would provide evidence about broader behavior.
+
 ## Repository layout
 
 | Path | Responsibility |
@@ -89,6 +118,9 @@ Each evaluation runs all three exercises with both strategies. The JSON report i
 | `mini_claude/model.py` | Scripted and OpenAI backends |
 | `mini_claude/mcp_server.py`, `retrieval.py`, `tools.py` | MCP server, vector index, and client session |
 | `mini_claude/runner.py` | Candidate staging, test execution, and diffs |
-| `mini_claude/evaluation.py` | Baseline comparison and JSON results |
+| `mini_claude/evaluation.py`, `benchmark.py` | Exercise evaluation and paired repository benchmarks |
+| `mini_claude/github_issue.py`, `issue_runner.py` | Issue intake, verified patches, and approved draft PRs |
+| `mini_claude/repository.py`, `repository_mcp.py` | Code search and pinned MCP citations |
+| `mini_claude/traces.py` | Local run evidence and replay records |
 | `mini_claude/exercises/` | Task definitions, sample code, project notes, and acceptance tests |
 | `tests/` | Automated checks for the assistant itself |
