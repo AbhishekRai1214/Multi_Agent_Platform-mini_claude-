@@ -10,7 +10,7 @@ from mcp import ClientSession
 from .exercises import Exercise
 from .model import Backend, ModelError, ScriptedBackend
 from .retrieval import Passage
-from .runner import TestResult, run_candidate
+from .runner import TestResult
 from .tools import exercise_tools
 
 MAX_ATTEMPTS = 2
@@ -77,8 +77,15 @@ class Roles:
             {"type": "function", "function": {
                 "name": tool.name, "description": tool.description, "parameters": tool.inputSchema,
             }}
-            for tool in discovery.tools
+            for tool in discovery.tools if tool.name != "verify_candidate"
         ]
+
+    async def verify(self, source: str) -> TestResult:
+        self.run.tool_calls.append("verify_candidate")
+        result = await self.session.call_tool("verify_candidate", {"source": source})
+        if result.isError or result.structuredContent is None:
+            return TestResult(False, "The MCP verifier could not run the fixed test suite.", "")
+        return TestResult(**result.structuredContent)
 
     async def ask(self, role: str, context: dict, *, tool_access: bool = True) -> dict:
         tools = self.tools if tool_access else []
@@ -153,18 +160,19 @@ async def run_workflow(
         raise ValueError(f"Unknown strategy: {strategy}")
     run = Run(exercise.name, strategy)
     started = perf_counter()
-    async with exercise_tools(exercise.name, docs_dir) as session:
+    verification = "scripted" if isinstance(backend, ScriptedBackend) else "docker"
+    async with exercise_tools(exercise.name, docs_dir, verification=verification) as session:
         roles = Roles(backend, session, run)
         await roles.discover_tools()
         try:
-            await complete_run(exercise, roles, run, use_docker=not isinstance(backend, ScriptedBackend))
+            await complete_run(exercise, roles, run)
         except ModelError as exc:
             run.error = str(exc)
     run.elapsed_seconds = perf_counter() - started
     return run
 
 
-async def complete_run(exercise: Exercise, roles: Roles, run: Run, *, use_docker: bool) -> None:
+async def complete_run(exercise: Exercise, roles: Roles, run: Run) -> None:
     context = {"exercise": exercise.name, "task": exercise.task}
     if run.strategy == "multi":
         run.plan = require_text(await roles.ask("planner", context), "plan")
@@ -179,7 +187,7 @@ async def complete_run(exercise: Exercise, roles: Roles, run: Run, *, use_docker
             },
         )
         candidate = require_text(proposal, "source")
-        result = await run_candidate(exercise, candidate, use_docker=use_docker)
+        result = await roles.verify(candidate)
         review_context = {
             **context, "plan": run.plan, "diff": result.diff,
             "tests_passed": result.passed, "test_output": result.output,

@@ -53,3 +53,9 @@ class MCPTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(top["page"], 1)
             denied = await session.call_tool("read_file", {"path": "../pyproject.toml"})
             self.assertTrue(denied.isError)
+
+    async def test_scripted_verifier_rejects_arbitrary_source(self):
+        async with exercise_tools("cart", verification="scripted") as session:
+            result = await session.call_tool("verify_candidate", {"source": "raise RuntimeError"})
+            self.assertFalse(result.structuredContent["passed"])
+            self.assertIn("bundled", result.structuredContent["output"])

@@ -15,6 +15,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([attempt.verdict for attempt in result.attempts], ["revise", "approve"])
         self.assertEqual(result.retrieved_paths[0], "docs/cart-policy.pdf")
         self.assertIn("read_file", result.tool_calls)
+        self.assertEqual(result.tool_calls.count("verify_candidate"), 2)
 
     async def test_failing_tests_prevent_acceptance_and_retry_count_is_bounded(self):
         class AlwaysApproves(ScriptedBackend):
@@ -24,7 +25,7 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
                 return await super().complete(role, messages, tools)
 
         fail = AsyncMock(return_value=TestResult(False, "tests failed", ""))
-        with patch("mini_claude.workflow.run_candidate", fail):
+        with patch("mini_claude.workflow.Roles.verify", fail):
             result = await run_workflow(load_exercise("cart"), AlwaysApproves())
         self.assertFalse(result.accepted)
         self.assertEqual(fail.await_count, MAX_ATTEMPTS)

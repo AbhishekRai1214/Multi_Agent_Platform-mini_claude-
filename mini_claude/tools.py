@@ -10,15 +10,19 @@ from mcp.client.stdio import stdio_client
 
 
 @asynccontextmanager
-async def exercise_tools(name: str, docs_dir: Path | None = None):
+async def exercise_tools(
+    name: str, docs_dir: Path | None = None, *, verification: str | None = None,
+):
     args = ["-m", "mini_claude.mcp_server", name]
     if docs_dir is not None:
         args.extend(("--docs-dir", str(docs_dir)))
+    if verification is not None:
+        args.extend(("--verification", verification))
     server = StdioServerParameters(
         command=sys.executable,
         args=args,
     )
     async with stdio_client(server) as (read, write):
-        async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=10)) as session:
+        async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=35)) as session:
             await session.initialize()
             yield session
