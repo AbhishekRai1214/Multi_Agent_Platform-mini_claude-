@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mini-claude-learning"
+version = "0.1.0"
+description = "Learn agentic coding workflows with small Python exercises"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.setuptools]
+packages = ["mini_claude"]
+
+[tool.setuptools.package-data]
+mini_claude = [
+    "exercises/*/*.json",
+    "exercises/*/docs/*.md",
+    "exercises/*/project/*.py",
+]

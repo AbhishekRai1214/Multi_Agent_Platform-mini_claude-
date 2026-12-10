@@ -1,0 +1,4 @@
+{
+  "task": "Fix normalize_label to strip surrounding whitespace, collapse internal whitespace, and lowercase the label.",
+  "expected_document": "docs/labels.md"
+}

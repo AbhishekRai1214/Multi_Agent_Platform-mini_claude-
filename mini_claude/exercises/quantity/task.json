@@ -1,0 +1,4 @@
+{
+  "task": "Fix clamp_quantity so requested quantities below zero become zero and quantities above available stock become the available stock.",
+  "expected_document": "docs/inventory.md"
+}
