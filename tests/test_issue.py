@@ -1,0 +1,61 @@
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import AsyncMock, patch
+
+import httpx
+
+from mini_claude.github_issue import fetch_issue, issue_identity, publish_approved
+from mini_claude.issue_runner import run_issue, validate_changes
+from mini_claude.model import Turn
+from mini_claude.repository import SourceFile
+from mini_claude.runner import TestResult
+from mini_claude.traces import load_trace, save_trace
+
+
+class Script:
+    async def complete(self, role, messages, tools):
+        reply = {
+            "planner": {"plan": "Correct the total calculation."},
+            "implementer": {"changes": {"solution.py": "def total():\n    return 2\n"}},
+            "reviewer": {"verdict": "approve", "feedback": "The proposed total matches the requirement."},
+        }[role]
+        return Turn({"content": json.dumps(reply)})
+
+
+class IssueTests(unittest.IsolatedAsyncioTestCase):
+    async def test_reviewed_patch_is_saved_against_its_snapshot(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "solution.py").write_text("def total():\n    return 1\n")
+            verifier = AsyncMock(return_value=TestResult(True, "Ran 1 test\n\nOK", "diff"))
+            with patch("mini_claude.issue_runner.verify_snapshot", verifier):
+                run, changes = await run_issue(root, "abc", "Return 2", "Totals issue", Script())
+            self.assertTrue(run.accepted)
+            record = save_trace(run, directory=root / "traces")
+            self.assertTrue(load_trace(record["id"], root / "traces")["run"]["accepted"])
+            self.assertIn("return 2", changes["solution.py"])
+            self.assertIn("return 1", (root / "solution.py").read_text())
+
+    async def test_read_issue_and_default_branch(self):
+        def respond(request):
+            if request.url.path.endswith("/issues/14"):
+                return httpx.Response(200, json={"title": "Use integer totals", "body": "Reproduction"})
+            return httpx.Response(200, json={"default_branch": "main"})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            issue = await fetch_issue("https://github.com/owner/repo/issues/14", client)
+        self.assertEqual((issue.repository, issue.number, issue.branch), ("owner/repo", 14, "main"))
+
+    def test_invalid_issue_url_and_unapproved_publish(self):
+        with self.assertRaises(ValueError):
+            issue_identity("https://github.com.example.com/owner/repo/issues/14")
+        with self.assertRaises(ValueError):
+            publish_approved({"subject": {}, "run": {"accepted": False}, "id": "0" * 32})
+
+    def test_agent_cannot_replace_tests_or_write_unlisted_files(self):
+        files = [SourceFile("solution.py", "x = 1\n"), SourceFile("tests/test.py", "")]
+        for path in ("tests/test.py", "../outside.py", "new.py"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                validate_changes(files, {path: "x = 2"})

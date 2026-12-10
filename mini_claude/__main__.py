@@ -63,6 +63,42 @@ def docs_directory(value: str) -> Path:
     return path
 
 
+async def issue_command(args, parser: argparse.ArgumentParser) -> int:
+    from tempfile import TemporaryDirectory
+
+    import httpx
+
+    from .github_issue import checkout, fetch_issue, issue_subject
+    from .issue_runner import run_issue
+    from .repository import RepositoryIndex, snapshot_sources
+    from .traces import save_trace
+
+    backend = None if args.inspect else make_backend(parser, True, args.model)
+    headers = {"Accept": "application/vnd.github+json"}
+    if token := os.getenv("GITHUB_TOKEN"):
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        async with httpx.AsyncClient(headers=headers, timeout=20) as client:
+            issue = await fetch_issue(args.url, client)
+    except httpx.RequestError as exc:
+        raise ValueError("Could not reach GitHub.") from exc
+    with TemporaryDirectory(prefix="mini-claude-issue-") as directory:
+        root = Path(directory)
+        commit = await asyncio.to_thread(checkout, issue, root)
+        print(f"[Issue] {terminal_text(issue.title)}")
+        print(f"[Base] {commit}")
+        if args.inspect:
+            passages = RepositoryIndex(snapshot_sources(root), commit).search(issue.task)
+            for source in passages:
+                print(terminal_text(f'{source["path"]}:{source["start_line"]}-{source["end_line"]}'))
+            return 0
+        run, changes = await run_issue(root, commit, issue.task, f"#{issue.number} {issue.title}", backend, strategy=args.strategy)
+    print_run(run)
+    trace = save_trace(run, subject=issue_subject(issue, commit, changes))
+    print(f'[Trace] {trace["id"]}')
+    return 0 if run.accepted else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(required=True, dest="command")
@@ -83,7 +119,36 @@ def main() -> int:
     serve.add_argument("--enable-live", action="store_true", help="Enable OpenAI runs on the loopback interface")
     serve.add_argument("--model", default=DEFAULT_MODEL)
     serve.add_argument("--docs-dir", type=docs_directory, help="Index local PDFs and Markdown from this directory")
+    issue = commands.add_parser("issue", help="Prepare a verified patch for a GitHub issue")
+    issue.add_argument("url")
+    issue.add_argument("--inspect", action="store_true", help="Read the issue and search its pinned checkout")
+    issue.add_argument("--strategy", choices=("single", "plan", "multi"), default="multi")
+    issue.add_argument("--model", default=DEFAULT_MODEL)
+    publish = commands.add_parser("publish", help="Publish an approved issue trace as a draft PR")
+    publish.add_argument("trace_id")
+    publish.add_argument("--approve", action="store_true", help="Approve pushing the patch and opening a draft PR")
     args = parser.parse_args()
+
+    if args.command == "issue":
+        from .github_issue import issue_identity
+
+        try:
+            issue_identity(args.url)
+            return asyncio.run(issue_command(args, parser))
+        except (ValueError, OSError) as exc:
+            parser.error(terminal_text(str(exc)))
+    if args.command == "publish":
+        from .github_issue import publish_approved
+        from .traces import load_trace
+
+        if not args.approve:
+            parser.error("Review the saved patch first, then pass --approve to publish it.")
+        try:
+            print(publish_approved(load_trace(args.trace_id)))
+        except (ValueError, OSError) as exc:
+            parser.error(terminal_text(str(exc)))
+        return 0
+
 
     if args.command == "serve":
         import uvicorn

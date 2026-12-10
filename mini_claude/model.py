@@ -26,6 +26,7 @@ class Backend(Protocol):
 class OpenAIBackend:
     key: str
     model: str
+    max_completion_tokens: int | None = None
 
     async def complete(self, role: str, messages: list[dict], tools: list[dict]) -> Turn:
         body = {
@@ -33,6 +34,8 @@ class OpenAIBackend:
             "messages": messages,
             "response_format": {"type": "json_object"},
         }
+        if self.max_completion_tokens is not None:
+            body["max_completion_tokens"] = self.max_completion_tokens
         if tools:
             body["tools"] = tools
         try:

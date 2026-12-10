@@ -66,7 +66,9 @@ async def run_candidate(exercise: Exercise, source: str, *, use_docker: bool) ->
         return await run_tests([sys.executable, "-E", "-B", "verify.py"], project, diff)
 
 
-async def run_in_docker(project: Path, diff: str) -> TestResult:
+async def run_in_docker(
+    project: Path, diff: str, test_args: tuple[str, ...] = ("verify.py",),
+) -> TestResult:
     name = f"mini-claude-{uuid4().hex}"
     proxy_names = ("http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy")
     proxy_args = [
@@ -79,7 +81,7 @@ async def run_in_docker(project: Path, diff: str) -> TestResult:
         "--security-opt=no-new-privileges", "--pids-limit=32", "--memory=128m",
         "--cpus=1", "--user=65534:65534", "--log-driver=none",
         "--mount", f"type=bind,source={project},target=/exercise,readonly",
-        "--workdir=/exercise", *proxy_args, IMAGE, "python", "-E", "-B", "verify.py",
+        "--workdir=/exercise", *proxy_args, IMAGE, "python", "-E", "-B", *test_args,
     ]
     # The container reads the staged copy as an unprivileged user.
     if os.name == "posix":
