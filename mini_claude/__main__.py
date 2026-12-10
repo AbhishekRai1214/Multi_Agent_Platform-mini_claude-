@@ -2,10 +2,13 @@
 
 import argparse
 import asyncio
+import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
+from .evaluation import evaluate
 from .exercises import exercise_names, load_exercise
 from .model import OpenAIBackend, ScriptedBackend
 from .runner import IMAGE
@@ -62,8 +65,26 @@ def main() -> int:
         command.add_argument("--strategy", choices=("multi", "single"), default="multi")
         if name == "live":
             command.add_argument("--model", default=DEFAULT_MODEL)
+    evaluation = commands.add_parser("eval", help="Compare multi-role and single-role runs")
+    evaluation.add_argument("--live", action="store_true", help="Use OpenAI and Docker for all runs")
+    evaluation.add_argument("--model", default=DEFAULT_MODEL)
+    evaluation.add_argument("--output", type=Path, help="Write the JSON report to a file")
     args = parser.parse_args()
-    backend = make_backend(parser, args.command == "live", getattr(args, "model", DEFAULT_MODEL))
+    live = args.command == "live" or (args.command == "eval" and args.live)
+    backend = make_backend(parser, live, getattr(args, "model", DEFAULT_MODEL))
+
+    if args.command == "eval":
+        report = asyncio.run(evaluate(backend))
+        rendered = json.dumps(report, indent=2) + "\n"
+        if args.output:
+            args.output.write_text(rendered, encoding="utf-8")
+            print(f"Wrote {args.output}")
+            for strategy, scores in report["summary"].items():
+                print(f"{strategy}: {scores['accepted']}/{scores['runs']} accepted")
+        else:
+            print(rendered, end="")
+        return int(any(run["error"] for run in report["runs"]))
+
     exercise = load_exercise(args.exercise)
     print(f"[Task] {exercise.task}")
     run = asyncio.run(run_workflow(exercise, backend, strategy=args.strategy))
