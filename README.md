@@ -1,57 +1,76 @@
-# Mini Claude · Multi-Agent Coding Assistant
+# Multi-Agent Coding Assistant
 
-A local Python project for learning agentic AI. It demonstrates the multi-agent coding assistant described in [Harika's interview with Yudi J](https://www.instagram.com/reel/DgxaZ2nyFFf/). Start with a small coding task, watch each role work, then run the same workflow with a real model.
+A Python CLI that proposes and verifies code changes in small, bundled repositories. The multi-agent mode coordinates a planner, implementer, and reviewer. Both that mode and a single-role baseline use the same read-only MCP tools, exercise tests, and two-attempt limit.
 
 ## Quick start
 
-Use Python 3.11 or newer. From the repository root, create a virtual environment and install the project.
+Python 3.11 or later is required. The offline demo uses scripted model responses and runs real MCP calls and tests. It needs no model API key or Docker.
 
 ```bash
+git clone https://github.com/AbhishekRai1214/Multi_Agent_Platform-mini_claude-.git
+cd Multi_Agent_Platform-mini_claude-
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
 python -m mini_claude demo cart
+```
+
+On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`. The bundled exercises are `cart`, `labels`, and `quantity`.
+
+The cart demo shows a failed proposal, a revision, and an accepted diff. The test expects 520 cents for two items priced at 125 cents and three at 90 cents. The first proposal returns 215 cents because it drops the quantities.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    Task[Exercise] --> Plan[Planner]
+    Plan --> Implement[Implementer]
+    Implement --> Test[Test candidate]
+    Test --> Review[Reviewer]
+    Review -->|Tests pass and reviewer approves| Diff[Accepted diff]
+    Review -->|Tests fail or reviewer requests changes| Budget{Attempt available?}
+    Budget -->|Yes| Implement
+    Budget -->|No| Stop[Stop with diagnostics]
+    Plan -.-> MCP[Read-only MCP server]
+    Implement -.-> MCP
+    MCP --> Context[Source files and ranked Markdown notes]
+```
+
+- **Orchestration** controls role order, tool permissions, the tool-call budget, and the revision limit. The model chooses which available tools to call.
+- **Tools and retrieval** use an MCP server over stdio. It exposes `list_files`, `read_file`, and `search_docs`. Keyword search returns up to two Markdown passages with source paths. The tool response enters the model's conversation as context.
+- **Candidate verification** stages the proposed `solution.py` in a fresh copy of the exercise and runs its tests. The CLI prints a unified diff. Sample fixtures and test files stay available for subsequent runs.
+- **Acceptance** requires passing tests and reviewer approval in multi-agent mode. The single-role baseline uses test feedback and the same attempt budget.
+
+## Live mode
+
+Start Docker and pull the test image. Set `OPENAI_API_KEY` in your shell before running the live commands. The default model is `gpt-4.1-mini`. You can select another Chat Completions model that supports tool calls and JSON mode with `--model`.
+
+```bash
+docker pull python:3.12-slim
+python -m mini_claude live cart
+python -m mini_claude live cart --strategy single
+```
+
+Live mode sends task context to OpenAI. Tests run in a Docker container with a read-only exercise mount, disabled networking, a non-root user, and limits on time, output, memory, and process count. Exercise tests check behavior on the bundled cases. Review the diff before applying it to another codebase.
+
+## Evaluation
+
+```bash
 python -m mini_claude eval --output evaluation.json
 python -m unittest discover -s tests -v
 ```
 
-On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1`. The demo and evaluation use scripted model replies. They need no API key or Docker.
+Each evaluation runs all three exercises with both strategies. The JSON report includes acceptance, final test status, retrieved documents, attempts, backend calls, token usage, and elapsed time. Add `--live` to evaluate with the model and Docker. Scripted scores verify that the evaluation and workflows work end to end. Live scores measure behavior on this small task set.
 
-## What happens during a run?
+## Repository layout
 
-1. **Planner** turns the request into a short plan and can ask tools for context.
-2. **Implementer** can use MCP to inspect sample files and retrieve relevant docs. It proposes replacement source for one file. The application derives a unified diff from that proposal.
-3. **Test runner** checks the candidate in a fresh copy of the exercise. The fixture in the repository remains available for the next run.
-4. **Reviewer** reads the test result and proposal. If it requests changes, the implementer gets the feedback and a second attempt. A run succeeds when tests pass and the reviewer approves.
-
-**MCP** is a protocol for discovering and calling tools. An MCP server started over standard input and output exposes three read-only tools to the application. **RAG** means retrieving relevant information and adding it to a model's context. Here, a keyword search ranks Markdown notes and returns their source paths. **Orchestration** is the Python code that decides which role runs next and when to stop.
-
-## Live mode
-
-Live mode sends the exercise and retrieved context to OpenAI. It uses Docker to test generated Python with networking disabled and the exercise mounted read-only. Start Docker, pull the runtime image, and supply a key through your environment.
-
-```bash
-docker pull python:3.12-slim
-export OPENAI_API_KEY=your_key_here
-python -m mini_claude live cart
-```
-
-Use `--model` to select a Chat Completions model that supports tool calls and JSON mode. The default is `gpt-4.1-mini`. Model calls can incur charges. The exercises include `cart`, `labels`, and `quantity`.
-
-## Evaluation
-
-The evaluator runs each exercise with the multi-role workflow and a single-role baseline. It records test results, final acceptance, retrieval hits, attempts, backend calls, and elapsed time. A scripted run verifies the wiring. Use `eval --live` with Docker and a model key to collect actual model results. The sample set is small, so treat the scores as observations about these exercises.
-
-## Study order
-
-1. Run `demo cart`. Predict which test will catch an incorrect total.
-2. Read the cart task and its tests under `exercises/cart`. Connect the acceptance criteria to the test assertions.
-3. Follow `workflow.py` to see how tool output, test results, and reviewer feedback reach the next model call.
-4. Read `mcp_server.py` and `retrieval.py`. Notice where the tool protocol ends and document ranking begins.
-5. Read `evaluation.py`. Compare the JSON for the baseline and multi-role runs.
-
-### Interview questions
-
-- **Where are the agentic decisions?** The model chooses whether to call a tool, what to look up, and whether a candidate needs revision. Python controls the tool permissions and attempt limits.
-- **How do MCP and RAG work together?** MCP defines how the application calls the retrieval tool. The retriever finds relevant docs and returns their text and source paths for the model's next turn.
-- **How would you decide whether a reviewer is worth adding?** Run both variants on the same tasks with the same model, tools, and attempt limits. Compare test pass rate, latency, and model usage. Inspect cases where reviewer feedback did or did not improve the patch.
+| Path | Responsibility |
+| --- | --- |
+| `mini_claude/__main__.py` | CLI and result rendering |
+| `mini_claude/workflow.py` | Role prompts, tool calls, feedback, and acceptance |
+| `mini_claude/model.py` | Scripted and OpenAI backends |
+| `mini_claude/mcp_server.py`, `retrieval.py`, `tools.py` | MCP server, document ranking, and client session |
+| `mini_claude/runner.py` | Candidate staging, test execution, and diffs |
+| `mini_claude/evaluation.py` | Baseline comparison and JSON results |
+| `mini_claude/exercises/` | Task definitions, sample code, project notes, and acceptance tests |
+| `tests/` | Automated checks for the assistant itself |
